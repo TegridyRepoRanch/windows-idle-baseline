@@ -93,7 +93,7 @@ The figure I quoted to myself in August was a 5.0 GB drop in total working set, 
 
 ## The rest of it
 
-The memory is the small part. The guide, [What survived four months: a Windows 11 trim, re-audited](https://sealeycraft8.gumroad.com/l/lean-windows-mini-pc) ($9), reads every one of those changes back after five cumulative updates (what held, what applications put back and when, the start type Windows' component manifests define for each service against what my undo scripts would have written) and comes with a read-only audit script that snapshots service start types, scheduled tasks, autostart entries, Store packages and browser builds, so a run a month later shows what moved.
+The memory is the small part. The guide, [What survived four months: a Windows 11 trim, re-audited](https://tegridyreporanch.gumroad.com/l/lean-windows-mini-pc) ($9), reads every one of those changes back after five cumulative updates (what held, what applications put back and when, the start type Windows' component manifests define for each service against what my undo scripts would have written) and comes with a read-only audit script that snapshots service start types, scheduled tasks, autostart entries, Store packages and browser builds, so a run a month later shows what moved.
 
 ## License
 
