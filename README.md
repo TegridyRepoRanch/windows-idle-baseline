@@ -1,12 +1,12 @@
 # Idle memory baseline for Windows 11, before and after a debloat
 
-`baseline.ps1` samples memory a few times a minute apart and prints the medians: how much of the RAM Windows can see is in use, the commit charge, the two kernel pools, and the working set and private bytes of every process, split between the programs you name and everything else. It's read-only, writes nothing and doesn't need admin. Reboot, sign in, open nothing, wait ten minutes for the logon rush to finish, then:
+`baseline.ps1` samples memory a few times a minute apart and prints the medians: how much of the RAM Windows can see is in use, the commit charge, the two kernel pools, and the working set and private bytes of every process, split between the programs you name and everything else. It writes nothing and doesn't need admin. Reboot, sign in, open nothing, wait ten minutes for the logon rush to finish, then:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\baseline.ps1 -Mine powershell,pwsh,conhost,OpenConsole,WindowsTerminal
 ```
 
-The `-Mine` list is the shell you're measuring from. Without it, the `powershell.exe` running the script (78 MB of working set here; 87 MB under PowerShell 7), the shell you started it from and the console window all land in the idle figure. The script's own closing line says to leave `-Mine` off after a clean boot. Name the shell anyway.
+The `-Mine` list is the shell you're measuring from. Without it, the `powershell.exe` running the script (78 MB of working set here, 87 MB under PowerShell 7), the shell you started it from and the console window all land in the idle figure. The script's own closing line says to leave `-Mine` off after a clean boot. Name the shell anyway.
 
 Run it before you change anything and again afterwards, with the same wait both times. I trimmed a Windows 11 install in August 2026 without doing that, and four months later the only whole-system before-and-after I had was one script's sum of working sets, which counted the launchers it had closed along with everything it had disabled. This is the script I should have run first.
 
@@ -51,7 +51,7 @@ All figures in MB. "rest" is every process you did not name: Windows, drivers' h
 whatever starts by itself. After a clean boot with nothing opened, leave -Mine off and "rest" is your idle floor.
 ```
 
-Those 26 processes held 8.8 GB of working set and 24.8 GB of private bytes, and nearly all of the difference is the LLM server: just before the run, `Get-Process` gave `llama-server` 5,884 MB of working set and 21,704 MB private. I didn't check which of the three cases that gap is. The model runs on the iGPU, so the driver is where I'd look first, with the `\GPU Process Memory(pid_<PID>*)\Shared Usage` and `Dedicated Usage` counters while it's loaded. Either way the commit charge of 36,803 MB is more than twice what Windows can see. Sum working sets and you'd never know.
+Those 26 processes held 8.8 GB of working set and 24.8 GB of private bytes, and nearly all of the difference is the LLM server: just before the run, `Get-Process` gave `llama-server` 5,884 MB of working set and 21,704 MB private. I didn't check which of the three cases that gap is. The model runs on the iGPU, so the driver is where I'd look first, with the `\GPU Process Memory(pid_<PID>*)\Shared Usage` and `Dedicated Usage` counters while it's loaded. Either way the commit charge of 36,803 MB is more than twice what Windows can see.
 
 ## Numbers from my own trim
 
@@ -80,20 +80,20 @@ The process figures that survive from August, largest first:
 
 | What | Memory | Note |
 |---|---|---|
-| AI model host (`WSAIFabricSvc`, eight `WorkloadsSessionHost.exe`) | 1.34 GB resident, 3.77 GB commit | With Recall and Copilot already off. Task Manager-grade: I kept the totals, not the method. Not running since I disabled the service and set the WindowsAI policies |
+| AI model host (`WSAIFabricSvc`, eight `WorkloadsSessionHost.exe`) | 1.34 GB resident, 3.77 GB commit | With Recall and Copilot already off. Rough figures. I wrote down the totals but not how I took them. Not running since I disabled the service and set the WindowsAI policies |
 | Discord at logon | 972 MB across six processes | Had no Run entry on day one for my script to flag. Disabling it in Task Manager's Startup tab would have dealt with it |
-| Widgets | about 170 MB | Back two weeks after I'd hidden the taskbar button. Hiding it unloads nothing; removing the package ended it |
+| Widgets | about 170 MB | Back two weeks after I'd hidden the taskbar button. Hiding it unloads nothing. Removing the package ended it |
 | Radeon Software | about 141 MB WS, 337 MB commit | Measured before I disabled the logon task that starts it |
 
 `SysMain`, which I disabled on 1 August, has a host process that held about 6.5 MB on 30 November. While it was off, Prefetch stopped updating. I'd leave it alone.
 
-Defender's engine read about 1.6 GB before I added exclusions and about 356 MB after, and I don't believe that as cause and effect: on 30 November the same process ran from 226 to 390 MB within two hours.
+Defender's engine read about 1.6 GB before I added exclusions and about 356 MB after, but I don't read that as cause and effect, because on 30 November the same process ran from 226 to 390 MB within two hours.
 
-The figure I quoted to myself in August was a 5.0 GB drop in total working set, printed by the script that disabled the AI host. It summed `WorkingSet64` over all processes before and after, and in between it force-killed Steam, the Epic launcher, the Riot client, Widgets and the shell's WebView2 processes as well as disabling services. So 1.34 GB was the AI host and the other 3.7 GB or so was a mix of launchers I could have quit by hand, Widgets, webviews and small services, in proportions I didn't record. The change that cost me most saved nothing at all: I disabled the Edge and Brave updater tasks to keep them out of logon, and both browsers sat on July's builds for four months. An updater that isn't running holds no memory.
+The figure I quoted to myself in August was a 5.0 GB drop in total working set, printed by the script that disabled the AI host. It summed `WorkingSet64` over all processes before and after, and in between it force-killed Steam, the Epic launcher, the Riot client, Widgets and the shell's WebView2 processes as well as disabling services. So 1.34 GB was the AI host and the other 3.7 GB or so was a mix of launchers I could have quit by hand, Widgets, webviews and small services, in proportions I didn't record. The change that cost me most saved nothing at all. I disabled the Edge and Brave updater tasks to keep them out of logon, and both browsers sat on July's builds for four months. An updater that isn't running holds no memory anyway.
 
 ## The rest of it
 
-The memory is the small part. The guide, [What survived four months: a Windows 11 trim, re-audited](https://tegridyreporanch.gumroad.com/l/lean-windows-mini-pc) ($9), reads every one of those changes back after five cumulative updates (what held, what applications put back and when, the start type Windows' component manifests define for each service against what my undo scripts would have written) and comes with a read-only audit script that snapshots service start types, scheduled tasks, autostart entries, Store packages and browser builds, so a run a month later shows what moved.
+Memory turned out to be the small part. The guide, [What survived four months: a Windows 11 trim, re-audited](https://tegridyreporanch.gumroad.com/l/lean-windows-mini-pc) ($9), reads every one of those changes back after five cumulative updates: what held, what applications put back and when, and the start type Windows' component manifests define for each service against what my undo scripts would have written. It comes with a read-only audit script that snapshots service start types, scheduled tasks, autostart entries, Store packages and browser builds, so a run a month later shows what moved.
 
 ## License
 
