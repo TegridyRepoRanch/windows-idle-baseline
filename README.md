@@ -3,15 +3,17 @@
 `baseline.ps1` samples memory a few times a minute apart and prints the medians: how much of the RAM Windows can see is in use, the commit charge, the two kernel pools, and the working set and private bytes of every process, split between the programs you name and everything else. It's read-only, writes nothing and doesn't need admin. Reboot, sign in, open nothing, wait ten minutes for the logon rush to finish, then:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\baseline.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\baseline.ps1 -Mine powershell,pwsh,conhost,OpenConsole,WindowsTerminal
 ```
 
-Run it before you change anything and again afterwards, with the same wait both times. I trimmed a Windows 11 install in August 2026 without doing that, and four months later the only before-and-after I had was one script's sum of working sets, which counted the launchers it had closed along with everything it had disabled. This is the script I should have run first.
+The `-Mine` list is the shell you're measuring from. Without it, the `powershell.exe` running the script (78 MB of working set here; 87 MB under PowerShell 7), the shell you started it from and the console window all land in the idle figure. The script's own closing line says to leave `-Mine` off after a clean boot. Name the shell anyway.
 
-If you can't reboot, name what you have open (process names as Task Manager's Details tab shows them, without `.exe`) and those are reported apart from the rest:
+Run it before you change anything and again afterwards, with the same wait both times. I trimmed a Windows 11 install in August 2026 without doing that, and four months later the only whole-system before-and-after I had was one script's sum of working sets, which counted the launchers it had closed along with everything it had disabled. This is the script I should have run first.
+
+If you can't reboot, name what you have open as well (process names as Task Manager's Details tab shows them, without `.exe`) and those are reported apart from the rest:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\baseline.ps1 -Mine chrome,Code,WindowsTerminal,pwsh,conhost
+powershell -NoProfile -ExecutionPolicy Bypass -File .\baseline.ps1 -Mine chrome,Code,WindowsTerminal,OpenConsole,pwsh,conhost
 ```
 
 `-Samples` (default 5) and `-IntervalSeconds` (default 60) change the count and the gap. I've run it in Windows PowerShell 5.1 and PowerShell 7.6, elevated and not, on one Windows 11 Pro 25H2 machine, and nowhere else.
@@ -27,9 +29,9 @@ All figures are MB.
 | `commit` | Commit charge: what the system has promised to back with RAM or the page file |
 | `nonpaged`, `paged` | The kernel pools |
 | `yours`, `WS`, `private` | How many processes matched `-Mine`, and their summed working set and private bytes |
-| `rest`, `WS`, `private` | The same for every other process. With `-Mine` left off after a clean boot, this is your idle floor |
+| `rest`, `WS`, `private` | The same for every other process. After a clean boot, with only the shell named in `-Mine`, this is your idle floor |
 
-Working sets are summed per process and shared pages count once for each process that maps them, so both WS columns run high. Private bytes aren't shared. A process whose private bytes sit far above its working set has committed memory it isn't holding in RAM, either never touched or paged out, and that's the gap the commit charge catches. Each column's median is taken on its own, so `in use` and `avail` on the median row needn't add up to the total, and with an even `-Samples` you get the lower of the two middle values.
+Working sets are summed per process and shared pages count once for each process that maps them, so both WS columns run high. Private bytes aren't shared, and they can sit far above a working set: memory the process has committed but not touched yet, memory paged out, or, for a process using the GPU, memory allocated through the graphics driver. A sum of working sets misses all of it. Each column's median is taken on its own, so `in use` and `avail` on the median row needn't add up to the total, and with an even `-Samples` you get the lower of the two middle values.
 
 ## What the output looks like
 
@@ -49,11 +51,11 @@ All figures in MB. "rest" is every process you did not name: Windows, drivers' h
 whatever starts by itself. After a clean boot with nothing opened, leave -Mine off and "rest" is your idle floor.
 ```
 
-Those 26 processes held 8.8 GB of working set and 24.8 GB of private bytes, and nearly all of the difference is the LLM server: just before the run, `Get-Process` gave `llama-server` 5,884 MB of working set and 21,704 MB private. The commit charge of 36,803 MB is more than twice what Windows can see. Sum working sets and you'd never know.
+Those 26 processes held 8.8 GB of working set and 24.8 GB of private bytes, and nearly all of the difference is the LLM server: just before the run, `Get-Process` gave `llama-server` 5,884 MB of working set and 21,704 MB private. I didn't check which of the three cases that gap is. The model runs on the iGPU, so the driver is where I'd look first, with the `\GPU Process Memory(pid_<PID>*)\Shared Usage` and `Dedicated Usage` counters while it's loaded. Either way the commit charge of 36,803 MB is more than twice what Windows can see. Sum working sets and you'd never know.
 
 ## Numbers from my own trim
 
-One machine: a Ryzen AI 9 HX 470 mini PC with 32 GB, Windows 11 Pro 25H2, trimmed on 1 August 2026 (16 services, 20 policy values, 16 Store apps, 14 scheduled tasks and the autostart entries) and read back on 30 November. I didn't take an idle reading before or after the trim, so there's no clean before-and-after in here. What I have is one reading from 30 November and a handful of process figures from August.
+One machine: a Ryzen AI 9 HX 470 mini PC with 32 GB, Windows 11 Pro 25H2, trimmed on 1 August 2026 (16 services, 20 policy values, 16 Store apps, 14 scheduled tasks and the autostart entries) and read back on 30 November. What I have from it is one idle reading from 30 November and a handful of process figures from August.
 
 The 30 November reading used the same sampling, before I'd tidied it into this script, and it's the can't-reboot kind: up 12.7 hours, with a game client, a browser and terminal sessions named as mine. Medians of five samples a minute apart:
 
@@ -79,10 +81,11 @@ The process figures that survive from August, largest first:
 | What | Memory | Note |
 |---|---|---|
 | AI model host (`WSAIFabricSvc`, eight `WorkloadsSessionHost.exe`) | 1.34 GB resident, 3.77 GB commit | With Recall and Copilot already off. Task Manager-grade: I kept the totals, not the method. Not running since I disabled the service and set the WindowsAI policies |
-| Discord at logon | 972 MB across six processes | Had no Run entry on day one for my script to flag. One startup flag would have dealt with it |
+| Discord at logon | 972 MB across six processes | Had no Run entry on day one for my script to flag. Disabling it in Task Manager's Startup tab would have dealt with it |
 | Widgets | about 170 MB | Back two weeks after I'd hidden the taskbar button. Hiding it unloads nothing; removing the package ended it |
 | Radeon Software | about 141 MB WS, 337 MB commit | Measured before I disabled the logon task that starts it |
-| `SysMain` host | about 6.5 MB, on 30 November | Disabling it stopped Prefetch updating. I'd leave it alone |
+
+`SysMain`, which I disabled on 1 August, has a host process that held about 6.5 MB on 30 November. While it was off, Prefetch stopped updating. I'd leave it alone.
 
 Defender's engine read about 1.6 GB before I added exclusions and about 356 MB after, and I don't believe that as cause and effect: on 30 November the same process ran from 226 to 390 MB within two hours.
 
